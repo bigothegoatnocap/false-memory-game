@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Did You See It?</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource-variable/eb-garamond@5/index.css">
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; min-height: 100vh; display: grid; place-items: center;
+    padding: 24px; background: #fff; color: #000;
+    font: 21px/1.5 Garamond, "EB Garamond Variable", "EB Garamond", serif; text-align: center;
+  }
+  main { width: 100%; max-width: 480px; }
+  h1 { font-size: 44px; font-weight: 400; line-height: 1.1; margin: 0 0 16px; }
+  .word { font-size: 56px; margin: 40px 0; min-height: 84px; }
+  .small { font-size: 18px; }
+  button {
+    font: inherit; padding: 8px 24px; margin: 6px;
+    border: 1px solid #000; border-radius: 0; background: #fff; color: #000; cursor: pointer;
+  }
+  button:hover { background: #000; color: #fff; }
+  button:focus-visible { outline: 2px solid #000; outline-offset: 3px; }
+  ul { list-style: none; padding: 0; }
+</style>
+</head>
+<body>
+<main id="app" aria-live="polite"></main>
+
+<script>
+// Each list circles around one "lure": a word that fits but is never shown.
+const LISTS = [
+  { lure: "gym",    words: ["barbell", "bench", "squat", "sweat", "spotter", "locker", "plates", "treadmill", "reps", "protein"] },
+  { lure: "movie",  words: ["popcorn", "screen", "director", "actor", "trailer", "ticket", "camera", "script", "scene", "premiere"] },
+  { lure: "cold",   words: ["snow", "ice", "scarf", "gloves", "frost", "shiver", "boots", "blizzard", "sled", "coat"] },
+  { lure: "forest", words: ["trail", "tent", "moss", "pine", "campfire", "backpack", "mushroom", "creek", "owl", "berries"] },
+  { lure: "vote",   words: ["ballot", "poll", "candidate", "booth", "sticker", "campaign", "county", "turnout", "register", "november"] },
+  { lure: "brain",  words: ["neuron", "skull", "cortex", "thought", "synapse", "mind", "nerve", "recall", "lobe", "signal"] },
+];
+// Words that fit none of the lists.
+const UNRELATED = ["window", "butter", "violin", "anchor", "carpet", "pencil", "lemon", "saddle", "candle", "rocket", "button", "tulip"];
+
+const ROUNDS = 3;
+const WORD_MS = 900;
+const app = document.getElementById("app");
+let lists, unrelated, round, correct, total, fooledBy;
+
+function shuffle(items) {
+  const a = [...items];
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
+function showIntro() {
+  app.innerHTML = `
+    <h1>Did You See It?</h1>
+    <p>Watch ten words go by. Then say which ones you saw.</p>
+    <p class="small">Three rounds, about a minute. Your brain will probably lie to you.</p>
+    <button id="start">Start</button>`;
+  document.getElementById("start").onclick = startGame;
+}
+
+function startGame() {
+  lists = shuffle(LISTS).slice(0, ROUNDS);
+  unrelated = shuffle(UNRELATED);
+  round = correct = total = 0;
+  fooledBy = [];
+  showWords();
+}
+
+function showWords() {
+  const words = shuffle(lists[round].words);
+  app.innerHTML = `<p class="small">Round ${round + 1} of ${ROUNDS}: remember these</p><div class="word"></div>`;
+  const box = app.querySelector(".word");
+  let i = 0;
+  (function next() {
+    if (i === words.length) return startQuiz();
+    box.textContent = words[i++];
+    setTimeout(next, WORD_MS);
+  })();
+}
+
+function startQuiz() {
+  const { lure, words } = lists[round];
+  const questions = shuffle([
+    ...shuffle(words).slice(0, 4).map(word => ({ word, seen: true })),
+    ...unrelated.splice(0, 3).map(word => ({ word, seen: false })),
+    { word: lure, seen: false, lure: true },
+  ]);
+  ask(questions, 0);
+}
+
+function ask(questions, i) {
+  if (i === questions.length) {
+    round++;
+    return round < ROUNDS ? showWords() : showResults();
+  }
+  const q = questions[i];
+  app.innerHTML = `
+    <p class="small">Did you see this word? (${i + 1} of ${questions.length})</p>
+    <div class="word">${q.word}</div>
+    <button id="yes">Yes (Y)</button><button id="no">No (N)</button>`;
+  const answer = saidYes => {
+    total++;
+    if (saidYes === q.seen) correct++;
+    if (q.lure && saidYes) fooledBy.push(q.word);
+    ask(questions, i + 1);
+  };
+  document.getElementById("yes").onclick = () => answer(true);
+  document.getElementById("no").onclick = () => answer(false);
+}
+
+function showResults() {
+  const verdict = fooledBy.length
+    ? `<p>You remembered words that were never there:</p><ul>${fooledBy.map(w => `<li><strong>${w}</strong></li>`).join("")}</ul>`
+    : `<p>You dodged every trap. The missing words were <strong>${lists.map(l => l.lure).join(", ")}</strong>.</p>`;
+  app.innerHTML = `
+    <h1>${correct} of ${total} right</h1>
+    ${verdict}
+    <p class="small">Every word in a round pointed at one idea. Your memory keeps that gist, so a word that fits it can feel like one you saw.</p>
+    <button id="again">Play again</button>`;
+  document.getElementById("again").onclick = startGame;
+}
+
+document.addEventListener("keydown", e => {
+  if (e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
+  const id = { y: "yes", n: "no" }[e.key.toLowerCase()];
+  if (id) document.getElementById(id)?.click();
+});
+
+showIntro();
+</script>
+</body>
+</html>
